@@ -33,7 +33,8 @@ CLAUDE.md, PROJECT_NOTES.md       internal docs (repo root, not in docs/)
 4. Tell the user the **TestFlight build number = run number** of build-ios.yml. If the upload could not be verified, say so plainly — never claim "uploaded" without evidence.
 5. Concurrent uploads can fail with a "buildUpload relationship" error → wait and retry.
 6. Experiments go on a branch (e.g. `glass`), keep `main` intact.
-7. The same run also builds for the simulator and publishes `Ahead-simulator.zip` (release `ios-simulator-latest`) for Appetize.io. Input `target`: both / testflight / simulator.
+7. Builds for App Store review: run with `for_app_store: true` (Info.plist `AheadStoreBuild=1`, hides TestFlight tools; App Review also has a sandbox receipt). Paywall = Apple's `ProductView` + `onInAppPurchaseCompletion` + `currentEntitlementTask`, same pattern as Jeroboam (ralphgeb/Jeroboam, `Plus.swift`).
+8. The same run also builds for the simulator and publishes `Ahead-simulator.zip` (release `ios-simulator-latest`) for Appetize.io. Input `target`: both / testflight / simulator.
 
 The workflow deletes old Apple Development certificates via the App Store Connect API before each build (continue-on-error) so Apple's certificate limit never blocks CI. Secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY`, `APPLE_TEAM_ID`. Never print or commit them.
 
@@ -74,4 +75,4 @@ The workflow deletes old Apple Development certificates via the App Store Connec
 - **App Review 1.0 rejected under Guideline 4.3(a) (spam)**, submission `7bc39548-98fd-4528-9127-45245b1bfb9f`; name was "Ahead: Simple calendar widgets". Needs a Resolution Center reply and/or differentiated name/subtitle/screenshots/description.
 - Confirm the IAP product exists/active in App Store Connect (Paid Apps Agreement) and rename its display name to "Ahead Plus".
 - Enable GitHub Pages (Settings → Pages → main) so privacy/support URLs resolve: `https://ralphgeb.github.io/MyiOSApp/privacy.html`, `/support.html`.
-- Latest TestFlight build: **94** (branch `claude/laughing-allen-f2cvag`). Paywall drawn in AppTheme colors (button was white on white). IAP reference name is now "Ahead Plus"; its en-GB display name ("Unlock All Features") was locked by Apple ("change pending review") — rename in App Store Connect once review allows (`target: iap-rename`). Prices: US $1.99 manual, UK £1.99 automatic; StoreKit's displayPrice follows the buyer's storefront (TestFlight shows the tester/sandbox account's country). Appetize: https://appetize.io/app/rvxaazcudw7zvlgfy3cdzmb4m4
+- Latest build: **95** = App Store review build (`for_app_store`, no TestFlight tools), Apple's ProductView paywall copied from Jeroboam. App Review 13 Dec rejected again on 2.1(b) but reviewed OLD build 1.0 (59): select 95 before resubmitting. IAP en-GB display name still "Unlock All Features" (locked while in review; `target: iap-rename` when unlocked). Appetize: https://appetize.io/app/rvxaazcudw7zvlgfy3cdzmb4m4
