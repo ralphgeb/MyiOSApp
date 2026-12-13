@@ -2,14 +2,16 @@ import SwiftUI
 import UIKit
 import EventKit
 
-/// Where this copy of Ahead came from. The same build goes to TestFlight and the App Store, so it's
-/// worked out at run time: a TestFlight install carries a sandbox receipt, an App Store one doesn't.
+/// Where this copy of Ahead came from: a TestFlight install carries a sandbox receipt, an App Store one doesn't.
+/// App Review ALSO runs with a sandbox receipt, so a build meant for the App Store is made with the build-ios.yml
+/// switch "For App Store review" (Info.plist `AheadStoreBuild` = 1): it never shows the TestFlight tools (as in Jeroboam).
 enum Distribution {
+    static let isStoreBuild = (Bundle.main.object(forInfoDictionaryKey: "AheadStoreBuild") as? String) == "1"
     static let isTestFlight: Bool = {
         #if DEBUG || targetEnvironment(simulator)
         return true
         #else
-        return Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+        return !isStoreBuild && Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
         #endif
     }()
 

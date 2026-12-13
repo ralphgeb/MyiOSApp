@@ -13,6 +13,10 @@ on:
         type: choice
         options: [both, testflight, simulator, iap-check, iap-rename]
         default: both
+      for_app_store:
+        description: "For App Store review: no TestFlight tools in this build"
+        type: boolean
+        default: false
 
 # One run at a time: each run clears the signing certificates CI made, so two at once would clash.
 concurrency:
@@ -164,6 +168,7 @@ jobs:
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_STYLE=Automatic \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            AHEAD_STORE_BUILD="${{ inputs.for_app_store && '1' || '' }}" \
             2>&1 | tee build/archive.log || {
               # Show the real reasons as red annotations at the top of the run page
               grep -E -A2 "error:|ARCHIVE FAILED|No profiles|requires a provisioning|Provisioning profile|No Accounts|not registered" build/archive.log \

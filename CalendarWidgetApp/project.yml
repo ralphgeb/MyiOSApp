@@ -34,6 +34,7 @@ targets:
         BGTaskSchedulerPermittedIdentifiers:
           - com.ralphgeb.calendarwidgetapp.refresh
         ITSAppUsesNonExemptEncryption: false   # skips the export-compliance question in TestFlight
+        AheadStoreBuild: $(AHEAD_STORE_BUILD)  # "1" in a build for App Store review: no TestFlight tools
         NSCalendarsFullAccessUsageDescription: Shows your upcoming events in the widget.
         NSLocationWhenInUseUsageDescription: Ahead uses your location to show the weather icon. Everything else works without it, but no icon will be shown.
     entitlements:
@@ -47,6 +48,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.ralphgeb.calendarwidgetapp
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        AHEAD_STORE_BUILD: ""   # build-ios.yml input for_app_store sets "1"
 
   CalendarWidgetExtension:
     type: app-extension

@@ -101,6 +101,20 @@ final class Store: ObservableObject {
         if !isPro { message = "No previous purchase was found for this Apple ID." }
     }
 
+    /// A purchase made with Apple's own panel (`ProductView` in the paywall).
+    func complete(_ result: Result<Product.PurchaseResult, Error>) async {
+        switch result {
+        case .success(.success(let verification)):
+            if case .verified = verification { await handle(verification) }
+            else { message = "The App Store couldn't confirm the purchase." }
+        case .success(.pending):
+            message = "Your purchase is waiting for approval. Ahead Plus turns on as soon as it's approved."
+        case .success(.userCancelled): break
+        case .failure(let error): message = error.localizedDescription
+        @unknown default: break
+        }
+    }
+
     private func handle(_ result: VerificationResult<StoreKit.Transaction>) async {
         guard case .verified(let t) = result, t.productID == Self.productID else { return }
         Self.forcedFree = false
@@ -119,73 +133,80 @@ final class Store: ObservableObject {
     }
 }
 
-/// The "upgrade" window.
+/// The Ahead Plus window, as Jeroboam does it: wait for the App Store to answer, then show Apple's own
+/// purchase panel (name, price in the buyer's currency, Face ID sheet), so it works exactly as App Review
+/// expects. If the product can't be loaded, a button that tries again and says what went wrong.
 struct PaywallView: View {
     @ObservedObject var store: Store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    /// True once the App Store has answered (or given up).
+    @State private var ready = false
+
+    static let privacyURL = URL(string: "https://ralphgeb.github.io/MyiOSApp/privacy.html")!
+    static let termsURL = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
 
     var body: some View {
-        // Drawn in the app's own colors: the button is the accent color with its own text color,
-        // never the inherited tint (that made it white on white in Dark mode).
+        // Drawn in the app's own colors, never the inherited tint (that made the button white on white).
         let theme = AppTheme(scheme: scheme)
         NavigationStack {
-            VStack(spacing: 22) {
-                Image(systemName: "lock.open.fill")
-                    .font(.system(size: 44))
-                    .foregroundStyle(theme.accent)
-                    .padding(.top, 24)
+            ScrollView {
+                VStack(spacing: 22) {
+                    Image(systemName: "lock.open.fill")
+                        .font(.system(size: 44))
+                        .foregroundStyle(theme.accent)
+                        .padding(.top, 12)
 
-                Text("Ahead Plus")
-                    .font(.title2.bold())
+                    Text("Ahead Plus")
+                        .font(.title2.bold())
 
-                VStack(alignment: .leading, spacing: 12) {
-                    Label("Choose which calendars to show", systemImage: "calendar")
-                    Label("All themes, plus your own colors", systemImage: "paintpalette")
-                    Label("Use the medium and Lock Screen widgets", systemImage: "lock.rectangle")
-                    Label("One payment, yours forever", systemImage: "checkmark.seal")
-                }
-                .font(.body)
-
-                Spacer()
-
-                if store.isPro {
-                    Label("Ahead Plus is unlocked", systemImage: "checkmark.circle.fill")
-                        .font(.headline)
-                        .foregroundStyle(.green)
-                } else {
-                    Button {
-                        Task { await store.buy() }
-                    } label: {
-                        Group {
-                            if store.isBusy { ProgressView().tint(theme.accentText) }
-                            else if let price = store.product?.displayPrice { Text("Get Ahead Plus for \(price)") }
-                            else { Text("Get Ahead Plus") }
-                        }
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(theme.accentText)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .background(theme.accent, in: Capsule())
-                        .contentShape(Capsule())
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("Choose which calendars to show", systemImage: "calendar")
+                        Label("All themes, plus your own colors", systemImage: "paintpalette")
+                        Label("Use the medium and Lock Screen widgets", systemImage: "lock.rectangle")
+                        Label("One payment, yours forever", systemImage: "checkmark.seal")
                     }
-                    .buttonStyle(.plain)
-                    .disabled(store.isBusy)
+                    .font(.body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Button("Restore purchase") { Task { await store.restore() } }
-                        .foregroundStyle(theme.ink)
-                        .disabled(store.isBusy)
-                }
+                    if store.isPro {
+                        Label("Ahead Plus is unlocked", systemImage: "checkmark.circle.fill")
+                            .font(.headline)
+                            .foregroundStyle(.green)
+                            .padding(.top, 8)
+                    } else if !ready {
+                        ProgressView().controlSize(.large).tint(theme.accent).padding(.vertical, 24)
+                    } else if store.product != nil {
+                        storeOffer(theme)
+                    } else {
+                        fallbackButton(theme)
+                    }
 
-                if let message = store.message {
-                    Text(message).font(.footnote).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                    if let message = store.message {
+                        Text(message).font(.footnote).foregroundStyle(theme.ink.opacity(0.6))
+                            .multilineTextAlignment(.center)
+                    }
+
+                    if !store.isPro {
+                        Button("Restore purchase") { Task { await store.restore() } }
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(theme.ink)
+                            .disabled(store.isBusy)
+                        HStack(spacing: 18) {
+                            Link("Privacy policy", destination: Self.privacyURL)
+                            Link("Terms of use", destination: Self.termsURL)
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(theme.ink.opacity(0.6))
+                    }
                 }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 20)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 16)
+            .scrollBounceBehavior(.basedOnSize)
             .foregroundStyle(theme.ink)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.background.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -195,7 +216,55 @@ struct PaywallView: View {
             }
         }
         .tint(theme.accent)
-        .presentationDetents([.medium, .large])
-        .task { await store.refresh() }
+        .presentationDetents([.large])
+        .task {
+            store.message = nil
+            await store.loadProduct()
+            withAnimation(.smooth(duration: 0.25)) { ready = true }
+        }
+        .onChange(of: store.isPro) { _, on in
+            if on { Task { try? await Task.sleep(for: .seconds(1.2)); dismiss() } }
+        }
+    }
+
+    /// Apple's own panel for the one-time purchase: its name, price and buy button come from the App Store.
+    private func storeOffer(_ theme: AppTheme) -> some View {
+        ProductView(id: Store.productID) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(theme.accent)
+        }
+        .productViewStyle(.compact)
+        .padding(16)
+        .background(theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .onInAppPurchaseCompletion { _, result in
+            await store.complete(result)
+        }
+        // already bought on this Apple Account (another phone, or reinstalled): Plus turns on
+        .currentEntitlementTask(for: Store.productID) { state in
+            if case .success(let r?) = state, case .verified(let t) = r, t.revocationDate == nil, !Store.forcedFree, !store.isPro {
+                await store.refresh()
+            }
+        }
+    }
+
+    /// Only if the App Store couldn't be reached: tries again, and says what went wrong.
+    private func fallbackButton(_ theme: AppTheme) -> some View {
+        Button {
+            Task { await store.buy() }
+        } label: {
+            Group {
+                if store.isBusy { ProgressView().tint(theme.accentText) }
+                else { Text("Get Ahead Plus") }
+            }
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(theme.accentText)
+            .frame(maxWidth: .infinity)
+            .frame(height: 52)
+            .background(theme.accent, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(store.isBusy)
     }
 }
