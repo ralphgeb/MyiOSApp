@@ -176,7 +176,7 @@ struct PaywallView: View {
                             .padding(.top, 8)
                     } else if !ready {
                         ProgressView().controlSize(.large).tint(theme.accent).padding(.vertical, 24)
-                    } else if store.product != nil {
+                    } else if store.product != nil && !Store.forcedFree {
                         storeOffer(theme)
                     } else {
                         fallbackButton(theme)
@@ -248,13 +248,17 @@ struct PaywallView: View {
         }
     }
 
-    /// Only if the App Store couldn't be reached: tries again, and says what went wrong.
+    /// If the App Store couldn't be reached: tries again, and says what went wrong.
+    /// Also after TestFlight's "Reset to free version": Apple's panel greys out a purchase this
+    /// Apple Account already owns, so this button runs Apple's real purchase sheet instead
+    /// (Apple says it's already bought and doesn't charge again).
     private func fallbackButton(_ theme: AppTheme) -> some View {
         Button {
             Task { await store.buy() }
         } label: {
             Group {
                 if store.isBusy { ProgressView().tint(theme.accentText) }
+                else if let price = store.product?.displayPrice { Text("Get Ahead Plus · \(price)") }
                 else { Text("Get Ahead Plus") }
             }
             .font(.system(size: 17, weight: .semibold))
